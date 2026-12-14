@@ -13,24 +13,27 @@
 #include <random>
 #include "systems/Actions.h"
 
-enum GameState { PLAYING, QUIT };
+enum GameState { PLAYING, GAME_OVER, QUIT };
 
 // Keys the game understands. The front ends map real keyboard keys to these.
 enum Key { K_NONE, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ESC, K_INTERACT,
+           K_DEBUG, K_ENTER,
 };
 
 class Game {
 public:
     GameState state = PLAYING;
     World world;
+    bool debug = false;
     unsigned fixedSeed = 0;                  // 0 = random seed each run
 
     explicit Game(const std::string& = "scores.txt") {}
 
     // Begin a new run.
-    void start() {
+    void start(Difficulty d) {
         unsigned seed = fixedSeed ? fixedSeed : std::random_device{}();
-        world.newRun(seed);
+        world.newRun(d, seed);
+        Actions::beginFloor(world);
         state = PLAYING;
     }
 
@@ -38,6 +41,8 @@ public:
 
     // The one entry point for input.
     void press(Key k) {
+        if (k == K_DEBUG) { debug = !debug; return; }
+        if (state == GAME_OVER && k == K_ENTER) { start(NORMAL); return; }   // Enter = play again
         if (state == PLAYING) playing(k);
     }
 private:
@@ -52,9 +57,12 @@ private:
         } else if (k == K_ESC) {
             state = QUIT;
         } else if (k == K_INTERACT) {
+            int before = world.floor;
             Actions::descend(world);
+            if (world.floor != before) Actions::beginFloor(world);   // arrived on a new floor
         }
-        (void)used;                          // no turns yet: nothing happens after a move
+        if (used) Actions::endTurn(world);   // enemies act only after an action that used the turn
+        if (world.over()) state = GAME_OVER;
     }
 
 };

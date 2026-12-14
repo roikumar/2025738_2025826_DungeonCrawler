@@ -1,62 +1,73 @@
-# Dungeon Crawler (CS-214 DSA Semester Project)
+# Version 3 - Core Feature Development
 
-C++17, SFML 3.1. Turn-based, 8 procedurally generated floors.
+Part of the Dungeon Crawler project (CS-214, C++17 and SFML 3). See `Documentation/Project_Viva_Guide.md`, section I, for the whole development history.
 
-## Build on Windows with VS Code (SFML in D:\SFML-3.1.0)
-1. Compiler: the MinGW package of SFML 3.1.0 needs exactly WinLibs GCC 14.2.0 UCRT
-   (32-bit or 64-bit, same as your SFML download). Add its bin folder to PATH.
-2. Open the DungeonCrawler folder in VS Code (with the C/C++ extension).
-3. Ctrl+Shift+B builds build\dungeon.exe and copies the SFML DLLs. F5 runs it with the debugger.
+## What is new in this version
 
-Using the Visual C++ download instead (lib folder has .lib files): start VS Code from the
-"x64 Native Tools Command Prompt for VS 2022" and run the task "build (MSVC)".
+- Four enemy types (Goblin, Skeleton Archer, Orc, Dungeon Lord boss) placed by the generator
+- `MinHeap` and `TurnManager`: the heap decides who acts next, faster enemies act more often
+- Enemy finite state machine (IDLE, CHASE, ATTACK, FLEE); chasing enemies use BFS to find the shortest path
+- Melee combat (bump into an enemy), damage formula, archers shooting along rows and columns
+- `Difficulty.h` table (fixed to Normal in this version), score, `EventLog` (a queue of the last 8 messages)
+- Game over screen (Enter restarts), victory on the last floor, HP bars, HUD with log, F1 debug view (BFS tiles and the turn heap)
 
-## CMake (alternative)
+## Controls
 
-    cmake -S . -B build -DSFML_DIR=D:/SFML-3.1.0/lib/cmake/SFML
-    cmake --build build --config Release
+Arrow keys or WASD: move / attack. E or >: stairs. Enter: play again after dying. F1: debug view. F12: screenshot. Esc: quit.
 
-## Console version (no SFML)
+## Build and run
 
-    g++ -std=c++17 -O2 src/console_main.cpp -o dungeon_console
+From the project root folder (the one with `build.bat`):
 
-An optional number after the program name fixes the seed: `dungeon_console 42`.
+```bat
+build.bat 3 run
+```
 
-## Controls (window)
-Arrows/WASD move and attack, F then direction shoot, I inventory (Enter use/equip, 1/2/3 sort),
-E or > stairs, U undo, Space wait, F1 debug, Esc back (during play: returns to menu and ends the run).
+or by hand (adjust the SFML folder):
 
-## Where each module is
-| Module | File |
-|---|---|
-| M1 states | src/Game.h |
-| M2 dungeon | src/map/BSPTree.h, DungeonGenerator.h |
-| M3 BFS/DFS | src/ai/Pathfinding.h |
-| M4 enemies | src/entities/Enemy.h (data), src/systems/Combat.h (behaviour) |
-| M5 turns | src/ds/MinHeap.h, src/systems/TurnManager.h |
-| M6 combat | src/systems/Combat.h, Actions.h |
-| M7 items | src/items/ |
-| M8 loot | src/items/LootTable.h |
-| M9 fog | src/map/FogOfWar.h |
-| M10 difficulty | src/systems/Difficulty.h |
-| M11 leaderboard | src/ds/AVL.h, src/systems/Leaderboard.h |
-| M12 log / M13 undo | src/systems/EventLog.h, Undo.h |
-| M14 drawing, input | src/ui/, src/main.cpp |
-| M15 tests, benchmarks | tests/ |
+```bat
+cd Version3
+mkdir build
+g++ -std=c++17 -O2 -Wall -Wextra main.cpp -ID:/SFML-3.1.0/include -LD:/SFML-3.1.0/lib -lsfml-graphics -lsfml-window -lsfml-system -o build/dungeon.exe
+copy D:\SFML-3.1.0\bin\*.dll build
+build\dungeon.exe
+```
 
-Code is header-only to keep the build simple: each program compiles from one .cpp file.
-std::vector is used for the tile grid, the heap array and temporary arrays; confirm this
-is acceptable to your instructor.
+With SFML installed by MSYS2 (pacman) leave out the `-I` and `-L` options and the DLL copy.
 
-## Choices made where the guide was silent or conflicting
-- Dead enemies are removed from the heap before deletion (otherwise it holds dangling pointers).
-- Chests per floor follow the size table (3/5/8/10), not "every third room".
-- Added numbers: player attack 4; bow +2; kill reward 2 + floor coins; floor-8 boss HP 100,
-  attack 11, defense 3, speed 8 (before scaling); Chainmail -2 speed, Plate -4.
-- Undo history is cleared after attacks, item use, chests, pickups and waiting.
-- A cornered fleeing goblin fights back.
-- Torch is a rare drop, used immediately.
-- Not included: A*, endless mode, sprites, per-kill/per-floor score bonus.
+## Files in this version (24 source files, about 1742 lines without tests)
 
-## Benchmarks
-Run the `benchmark` program; it writes benchmarks.csv (a sample is included). Timings depend on the machine.
+```text
+main.cpp
+assets/font-license.txt
+assets/font.ttf
+src/Game.h
+src/ai/Pathfinding.h
+src/ds/LinkedList.h
+src/ds/MinHeap.h
+src/ds/Queue.h
+src/ds/Stack.h
+src/entities/Enemy.h
+src/entities/Entity.h
+src/entities/Player.h
+src/map/BSPTree.h
+src/map/DungeonGenerator.h
+src/map/FogOfWar.h
+src/map/Grid.h
+src/systems/Actions.h
+src/systems/Combat.h
+src/systems/Difficulty.h
+src/systems/EventLog.h
+src/systems/TurnManager.h
+src/systems/World.h
+src/ui/Assets.h
+src/ui/Input.h
+src/ui/Renderer.h
+src/ui/Text.h
+```
+
+## Suggested commit message
+
+```text
+Version 3: enemies, min-heap turn order, enemy state machine, melee combat and event log
+```

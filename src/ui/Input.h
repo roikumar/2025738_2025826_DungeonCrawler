@@ -30,9 +30,11 @@ inline Key translateKey(const sf::Event::KeyPressed& k) {
     case sf::Keyboard::Key::Right: case sf::Keyboard::Key::D: return K_RIGHT;
     // menus and text entry
     case sf::Keyboard::Key::Escape:    return K_ESC;
+    case sf::Keyboard::Key::Enter:     return K_ENTER;
     // actions while playing
     case sf::Keyboard::Key::E:     return K_INTERACT;
     case sf::Keyboard::Key::Period: return k.shift ? K_INTERACT : K_NONE;   // Shift + '.' is '>' on a US keyboard
+    case sf::Keyboard::Key::F1:    return K_DEBUG;
     // inventory sorting
     default: return K_NONE;
     }
