@@ -12,6 +12,8 @@
 //   LinkedList<Enemy*>          - the enemies on the current floor (enemyAt, ...)
 //   TurnManager (min-heap)      - turns: who acts next
 //   EventLog (queue)            - the last 8 messages
+//   LinkedList<Chest>, LinkedList<FloorItem> - chests and loose items (chestAt, ...)
+//   UndoHistory (stack)         - undo of the last steps
 // ============================================================================
 #include <random>
 #include <string>
@@ -19,8 +21,10 @@
 #include "../map/DungeonGenerator.h"
 #include "../map/FogOfWar.h"
 #include "../entities/Player.h"
+#include "../items/LootTable.h"
 #include "EventLog.h"
 #include "TurnManager.h"
+#include "Undo.h"
 
 struct World {
     std::mt19937 rng;                  // the one random generator (seeded, so runs can be repeated)
@@ -30,8 +34,11 @@ struct World {
     Grid grid;                         // the tile map of this floor
     Player player;
     LinkedList<Enemy*> enemies;        // enemies are allocated with new, so we store pointers
+    LinkedList<Chest> chests;
+    LinkedList<FloorItem> floorItems;  // loose items lying on the floor
     TurnManager turns;
     EventLog log;
+    UndoHistory undo;
     bool won = false;                  // set when the floor-8 boss dies
     int nextId = 1;                    // id given to the next enemy (the player is always 0)
     std::vector<Position> debugExplored;   // last BFS an enemy ran (shown in the debug view)
@@ -45,7 +52,7 @@ struct World {
         int base = player.coins + 10 * player.kills + 50 * (floor - 1);
         return (int)(base * cfg().scoreMultiplier);
     }
-    int sightRadius() const { return 7; }
+    int sightRadius() const { return player.hasTorch ? 9 : 7; }
 
 
     // ---- Look-ups. Each one walks a linked list from head to tail: O(n) ----
@@ -55,9 +62,14 @@ struct World {
             if (n->data->alive && n->data->pos == p) return n->data;
         return nullptr;
     }
+    Chest* chestAt(Position p) const {             // closed chests only
+        for (ListNode<Chest>* n = chests.head; n; n = n->next)
+            if (!n->data.opened && n->data.pos == p) return &n->data;
+        return nullptr;
+    }
     // Can an enemy stand on this tile? (floor tile, and nobody or nothing on it)
     bool freeForEnemy(Position p) const {
-        return grid.walkable(p.x, p.y) && p != player.pos && !enemyAt(p);
+        return grid.walkable(p.x, p.y) && p != player.pos && !enemyAt(p) && !chestAt(p);
     }
     // Is at least one living enemy on a tile the player can currently see?
     bool enemyInView() const {
@@ -74,6 +86,8 @@ struct World {
         for (ListNode<Enemy*>* n = enemies.head; n; n = n->next) delete n->data;   // we own these pointers
         enemies.clear();
         debugExplored.clear();
+        chests.clear(); floorItems.clear();
+        undo.clear();
     }
 
     // End-of-turn clean-up of dead enemies.
@@ -99,16 +113,24 @@ struct World {
             enemies.pushBack(e);
             turns.add(e, 1000 / e->speed);         // faster enemies get an earlier first turn
         }
+        for (Position c : p.chests) chests.pushBack({ c, false });
+        for (const FloorItem& f : p.loose) floorItems.pushBack(f);
         refreshFog();
     }
 
     // Start a fresh run: reset the player to the starting values and build floor 1.
     void newRun(Difficulty d, unsigned s) {
         difficulty = d; seed = s; floor = 1; won = false;
+        player.inv.clear();
         player.id = 0; player.alive = true;
         player.hp = player.maxHp = cfg().startHp;
         player.attack = 4; player.defense = 0;
         player.coins = player.kills = 0;
+        player.hasTorch = false;
+        player.weaponId = RUSTY_SWORD; player.bowId = SHORT_BOW; player.armorId = NO_ITEM;
+        player.refreshSpeed();
+        player.inv.add(ARROWS, cfg().startArrows);
+        player.inv.add(POTION, 1);
         log.clear();
         log.add("You enter the dungeon.");
         generateFloor();

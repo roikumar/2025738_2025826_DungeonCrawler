@@ -3,10 +3,13 @@
 // Combat.h - Modules M4 (enemy behaviour), M6 (combat) and M8 (loot drops)
 //
 // Part 1 (namespace Combat): damage and hits
+// (also: giving items, chests, loot and the bow)
 // Part 2 (Enemy:: functions): what an enemy does on its turn, as a finite state machine.
 //
 // DSA used here:
 //   BFS (bfsSearch in ai/Pathfinding.h) - a chasing enemy finds the shortest path to the player
+//   LinkedList                          - chests and floor items are searched and edited
+//   Item database (BST)                 - items().find() in give()
 // ============================================================================
 #include <algorithm>
 #include <string>
@@ -15,12 +18,67 @@
 
 namespace Combat {
 
+const int BOW_RANGE = 6;                   // how far the player's arrows fly
 const int ARCHER_RANGE = 5;                // how far a skeleton archer can shoot
 
 // Damage formula: attack (+ weapon) minus defense (+ armor), but never less than 1,
 // so a fight can always be won.
 inline int damage(int atk, int weaponBonus, int def, int armorBonus) {
     return std::max(1, atk + weaponBonus - def - armorBonus);
+}
+
+// Gives an item to the player; whatever does not fit is returned.
+// Coins and torches are special: they never take an inventory slot.
+inline int give(World& w, ItemStack s) {
+    const ItemInfo* info = items().find(s.itemId);     // item database lookup (BST)
+    if (s.itemId == COINS) {
+        w.player.coins += s.qty;
+        w.log.add("You found " + std::to_string(s.qty) + " coins.", LOG_LOOT);
+        return 0;
+    }
+    if (s.itemId == TORCH) {
+        w.player.hasTorch = true;                      // a torch is used immediately: bigger sight radius
+        w.log.add("You light a Torch. You can see farther.", LOG_LOOT);
+        return 0;
+    }
+    int left = w.player.inv.add(s.itemId, s.qty);      // left = how many did NOT fit
+    if (left < s.qty) {
+        w.log.add("You got " + info->name + (s.qty - left > 1 ? " x" + std::to_string(s.qty - left) : "") + ".", LOG_LOOT);
+    }
+    if (left > 0) w.log.add("Inventory full: " + info->name + " stays on the floor.", LOG_BAD);
+    return left;
+}
+
+// Open a chest: roll 1 to 3 random items from the loot table.
+inline void openChest(World& w, Chest& c) {
+    if (c.opened) return;
+    c.opened = true;
+    w.log.add("You open a chest.", LOG_LOOT);
+    LootEntry table[LOOT_KINDS];
+    buildLootTable(table, w.floor, w.difficulty);      // weights depend on floor and difficulty
+    int rolls = 1 + randInt(w.rng, 3);
+    for (int i = 0; i < rolls; i++) {
+        ItemStack s = lootToItem(rollLoot(table, LOOT_KINDS, w.rng), w.floor, w.rng);
+        int left = give(w, s);
+        if (left == 0) continue;
+        Position spot = c.pos;                     // overflow lands beside the chest
+        for (int d = 0; d < 4; d++) {
+            Position q{ c.pos.x + DX[d], c.pos.y + DY[d] };
+            if (w.grid.walkable(q.x, q.y) && q != w.player.pos) { spot = q; break; }
+        }
+        w.floorItems.pushBack({ spot, { s.itemId, left } });
+    }
+}
+
+// A dead enemy may drop one item. The drop chance (50%) is scaled by the difficulty.
+inline void dropLoot(World& w, const Enemy& e) {
+    if (randInt(w.rng, 1000) >= (int)(500 * w.cfg().dropRate)) return;
+    LootEntry table[LOOT_KINDS];
+    buildLootTable(table, w.floor, w.difficulty);
+    if (e.type == GOBLIN) table[L_COINS].weight *= 2;     // per-enemy flavour
+    if (e.type == ARCHER) table[L_ARROWS].weight *= 3;
+    if (e.type == ORC) { table[L_ARMOR].weight *= 3; table[L_SWORD].weight *= 3; }
+    w.floorItems.pushBack({ e.pos, lootToItem(rollLoot(table, LOOT_KINDS, w.rng), w.floor, w.rng) });
 }
 
 
@@ -45,6 +103,7 @@ inline void playerHits(World& w, Enemy& e, int weaponBonus, bool ranged) {
     w.player.kills++;
     w.player.coins += 2 + w.floor;                 // kill reward
     w.log.add(std::string("The ") + e.name() + " dies.", LOG_GOOD);
+    dropLoot(w, e);
     if (e.type == BOSS) victory(w);
 }
 
@@ -59,6 +118,18 @@ inline void enemyHits(World& w, Enemy& e) {
         w.player.alive = false;
         w.log.add("You died.", LOG_BAD);
     }
+}
+
+// First enemy hit by an arrow flying from `from` in direction (dx, dy).
+// Walks tile by tile; a wall stops the arrow.
+inline Enemy* firstTargetInLine(const World& w, Position from, int dx, int dy, int range) {
+    for (int step = 1; step <= range; step++) {
+        Position p{ from.x + dx * step, from.y + dy * step };
+        if (!w.grid.walkable(p.x, p.y)) return nullptr;
+        Enemy* e = w.enemyAt(p);
+        if (e) return e;
+    }
+    return nullptr;
 }
 
 

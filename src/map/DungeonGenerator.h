@@ -13,21 +13,24 @@
 #include "BSPTree.h"
 #include "../ai/Pathfinding.h"
 #include "../entities/Enemy.h"
+#include "../items/Item.h"
 
 enum RoomType { START_ROOM, COMBAT_ROOM, TREASURE_ROOM, EMPTY_ROOM, EXIT_ROOM };
 const int FINAL_FLOOR = 8;           // the boss lives on this floor
 
 // Size and difficulty settings of a floor: map width/height, how deep the BSP is cut
 // (more depth = more, smaller rooms) and how many treasure chests to place.
-struct FloorSpec { int w, h, depth; };
+struct FloorSpec { int w, h, depth, chests; };
 // Deeper floors are bigger and richer. Fields in order: w, h, depth, chests.
 inline FloorSpec floorSpec(int floor) {
-    if (floor <= 1) return { 60, 40, 4 };
-    if (floor <= 3) return { 70, 50, 5 };
-    if (floor <= 5) return { 90, 60, 6 };
-    return { 110, 70, 6 };
+    if (floor <= 1) return { 60, 40, 4, 3 };
+    if (floor <= 3) return { 70, 50, 5, 5 };
+    if (floor <= 5) return { 90, 60, 6, 8 };
+    return { 110, 70, 6, 10 };
 }
 
+struct Chest { Position pos; bool opened; };          // a live chest (World keeps these in a linked list)
+struct FloorItem { Position pos; ItemStack stack; };  // an item lying on the ground
 struct Spawn { Position pos; EnemyType type; };       // where to create which enemy when the floor starts
 
 // Everything the generator decides about one floor. It only holds data; no game objects are created here.
@@ -36,6 +39,8 @@ struct DungeonPlan {
     std::vector<Room> rooms;
     std::vector<RoomType> roomTypes;   // roomTypes[i] describes rooms[i]
     Position start{ 0, 0 }, stairs{ 0, 0 };
+    std::vector<Position> chests;
+    std::vector<FloorItem> loose;
     std::vector<Spawn> spawns;
     int attempts = 0;                  // how many tries it took (tests print this)
 };
@@ -57,7 +62,9 @@ inline EnemyType randomEnemy(int floor, std::mt19937& rng) {
 // Linear scan over the lists, O(chests + spawns + items), which is tiny.
 inline bool taken(const DungeonPlan& p, Position q) {
     if (q == p.start || q == p.stairs) return true;
+    for (Position c : p.chests) if (c == q) return true;
     for (const Spawn& s : p.spawns) if (s.pos == q) return true;
+    for (const FloorItem& f : p.loose) if (f.pos == q) return true;
     return false;
 }
 
@@ -77,6 +84,7 @@ inline bool tryGenerate(DungeonPlan& p, FloorSpec spec, int floor, float countFa
     // Start from a blank plan (the same plan object is reused across attempts).
     p.grid.reset(spec.w, spec.h);
     p.rooms.clear(); p.spawns.clear();
+    p.chests.clear(); p.loose.clear();
 
     // Steps 1-2: split, then rooms and corridors
     BSPNode root(0, 0, spec.w, spec.h);                   // the root owns the whole map
@@ -116,12 +124,18 @@ inline bool tryGenerate(DungeonPlan& p, FloorSpec spec, int floor, float countFa
     p.roomTypes.assign(n, EMPTY_ROOM);
     p.roomTypes[0] = START_ROOM;
     p.roomTypes[exit] = EXIT_ROOM;
-    // Enemy rooms: about two thirds of the other rooms are combat rooms.
-    int treasure = 0;
-    int combat = ((int)others.size() + 1) * 2 / 3;
+    // First `treasure` shuffled rooms get chests, then about two thirds of the remaining rooms are
+    // combat rooms (integer maths, rounded up a little), and whatever is left stays empty.
+    int treasure = std::min(spec.chests, (int)others.size());
+    int combat = ((int)others.size() - treasure + 1) * 2 / 3;
     for (int k = 0; k < (int)others.size(); k++)
         p.roomTypes[others[k]] = k < treasure ? TREASURE_ROOM : k < treasure + combat ? COMBAT_ROOM : EMPTY_ROOM;
 
+    // One chest per treasure room, on a random free tile (the first `treasure` entries of `others`).
+    for (int k = 0; k < treasure; k++) {
+        Position q;
+        if (freeTile(p, p.rooms[others[k]], 0, rng, q)) p.chests.push_back(q);
+    }
 
     // enemies
     // Total number of normal enemies grows with the floor and is scaled by the difficulty setting (countFactor).
@@ -155,11 +169,25 @@ inline bool tryGenerate(DungeonPlan& p, FloorSpec spec, int floor, float countFa
     for (int tries = 0; tries < 500 && (int)p.spawns.size() < total; tries++)
         spawnIn(1 + randInt(rng, n - 1), randomEnemy(floor, rng));    // any room except the start room
 
+    // empty rooms: a few coins or arrows
+    for (int i : others) {
+        if (p.roomTypes[i] != EMPTY_ROOM) continue;
+        int drops = 1 + randInt(rng, 3);
+        for (int d = 0; d < drops; d++) {
+            Position q;
+            if (!freeTile(p, p.rooms[i], 0, rng, q)) continue;
+            // 50/50 coins (3..10) or arrows (1..4)
+            ItemStack s = randInt(rng, 2) ? ItemStack{ COINS, 3 + randInt(rng, 8) }
+                                          : ItemStack{ ARROWS, 1 + randInt(rng, 4) };
+            p.loose.push_back({ q, s });
+        }
+    }
 
     // Step 5: solvability
     // The BSP corridors already join every room, so this should always pass; it is a safety net
     // (and the tests check the same rule). A failed floor is simply thrown away and regenerated.
     if (dist[p.stairs.y * spec.w + p.stairs.x] < 0) return false;
+    for (Position c : p.chests) if (dist[c.y * spec.w + c.x] < 0) return false;
     return true;
 }
 

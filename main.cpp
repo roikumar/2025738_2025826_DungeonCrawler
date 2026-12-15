@@ -46,7 +46,6 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    game.start(NORMAL);                         // there is no menu yet: start playing at once
     sf::Clock clock;                            // measures the time between two frames (delta time)
 
     // ---- 4. main loop: one pass = one frame ----

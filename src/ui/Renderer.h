@@ -83,6 +83,14 @@ class Renderer {
 
     // Everything that stands on the map.
     void drawObjects(const World& w, float camX, float camY) {
+        for (ListNode<Chest>* n = w.chests.head; n; n = n->next)                 // linked list of chests
+            if (w.grid.at(n->data.pos.x, n->data.pos.y).seen)
+                drawBlock(n->data.pos, camX, camY, 3, n->data.opened ? sf::Color(110, 90, 40) : sf::Color(230, 175, 50));
+        for (ListNode<FloorItem>* n = w.floorItems.head; n; n = n->next) {       // linked list of loose items
+            if (!w.grid.at(n->data.pos.x, n->data.pos.y).seen) continue;
+            int id = n->data.stack.itemId;
+            drawBlock(n->data.pos, camX, camY, 6, id == COINS ? sf::Color(255, 225, 70) : id == ARROWS ? sf::Color(190, 190, 190) : sf::Color(235, 90, 235));
+        }
         for (ListNode<Enemy*>* n = w.enemies.head; n; n = n->next) {             // linked list of enemies
             const Enemy& e = *n->data;
             if (!e.alive || !w.grid.at(e.pos.x, e.pos.y).visible) continue;      // only enemies in view
@@ -147,7 +155,8 @@ public:
         const World& w = g.world;
         window.clear(sf::Color(8, 6, 14));                           // 1. clear the back buffer
         sf::Vector2u size = window.getSize();
-        bool showWorld = g.state != QUIT;
+        bool fullScreenMenu = g.state == MENU || g.state == DIFFICULTY;
+        bool showWorld = g.state != QUIT && !fullScreenMenu;
         if (showWorld) {
             // Camera: the pixel position of the top left corner of the view, centred on the player.
             float mapW = (float)(w.grid.w * TILE), mapH = (float)(w.grid.h * TILE);
@@ -161,6 +170,8 @@ public:
             drawLog(w);
         }
         // 5. overlays: every screen that is not plain exploring
+        if (g.showHelp) drawOverlay(helpLines(), true);
+        else
         if (g.state != PLAYING && g.state != QUIT) drawOverlay(screenLines(g), true);
 
         if (!shotPath.empty()) {                       // capture the finished frame before it is shown
