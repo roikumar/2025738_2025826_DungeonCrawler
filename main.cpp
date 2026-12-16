@@ -58,6 +58,9 @@ int main(int argc, char** argv) {
                 if (key->code == sf::Keyboard::Key::F12) renderer.requestScreenshot("screenshot.png");
                 else game.press(translateKey(*key));    // SFML key -> game Key -> Game::press
             }
+            else if (const auto* typed = event->getIf<sf::Event::TextEntered>()) {
+                if (typed->unicode < 128) game.text((char)typed->unicode);   // for the name-entry screen
+            }
         }
         // Draw: the renderer clears the window, draws the current screen and calls display().
         renderer.draw(game, clock.restart().asSeconds());
