@@ -156,6 +156,7 @@ public:
         window.clear(sf::Color(8, 6, 14));                           // 1. clear the back buffer
         sf::Vector2u size = window.getSize();
         bool fullScreenMenu = g.state == MENU || g.state == DIFFICULTY;
+        fullScreenMenu = fullScreenMenu || g.state == LEADERBOARD || g.state == NAME_ENTRY;
         bool showWorld = g.state != QUIT && !fullScreenMenu;
         if (showWorld) {
             // Camera: the pixel position of the top left corner of the view, centred on the player.

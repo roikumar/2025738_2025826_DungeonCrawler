@@ -16,6 +16,7 @@
 
 namespace Actions {
 
+const int REGEN_EVERY = 8;                         // quiet turns per HP regained
 
 // Pick up everything lying on the player's tile.
 // Items that do not fit into the pack stay on the floor (give() returns what is left).
@@ -59,7 +60,10 @@ inline bool shoot(World& w, int dx, int dy) {
     if (!e) { w.log.add("No target in range that way."); return false; }
     w.player.inv.remove(ARROWS, 1);
     w.undo.clear();
+    Position where = e->pos;
     Combat::playerHits(w, *e, Player::bonusOf(w.player.bowId), true);
+    if (randInt(w.rng, 100) < Combat::ARROW_RECOVERY_PERCENT)      // sometimes the arrow survives
+        w.floorItems.pushBack({ where, { ARROWS, 1 } });
     return true;
 }
 
@@ -108,6 +112,23 @@ inline bool useSlot(World& w, int slot) {
     return true;
 }
 
+// Puts a whole stack on the floor under the player (to make room in a full pack).
+inline bool dropSlot(World& w, int slot) {
+    if (slot < 0 || slot >= w.player.inv.slots()) return false;
+    ItemStack s = w.player.inv.slot(slot);
+    w.player.inv.removeSlot(slot);
+    w.floorItems.pushBack({ w.player.pos, s });
+    w.log.add("You drop " + items().find(s.itemId)->name + ".");
+    w.undo.clear();
+    return true;
+}
+
+// Waiting also picks up whatever lies under your feet (items you could not carry earlier).
+inline bool wait(World& w) {
+    w.undo.clear();
+    pickUp(w);
+    return true;
+}
 
 // Undo the last step (stack pop, O(1)). Only allowed when no enemy is visible,
 // otherwise the player could take back a move to dodge an attack.
@@ -133,9 +154,13 @@ inline bool undoMove(World& w) {
 // out first act; as soon as the player comes out of the heap, it is the
 // player's turn again.
 inline void endTurn(World& w) {
+    w.player.turns++;
     w.refreshFog();
     w.removeDead();
     if (w.over()) return;
+    if (w.player.hp < w.player.maxHp && !w.enemyInView()) {        // slow healing while it is quiet
+        if (++w.player.regenTicks >= REGEN_EVERY) { w.player.hp++; w.player.regenTicks = 0; }
+    } else w.player.regenTicks = 0;
     w.turns.reschedule(&w.player);
     while (!w.over()) {
         Entity* e = w.turns.next();                // heap pop: smallest time first

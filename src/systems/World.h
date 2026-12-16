@@ -126,6 +126,7 @@ struct World {
         player.hp = player.maxHp = cfg().startHp;
         player.attack = 4; player.defense = 0;
         player.coins = player.kills = 0;
+        player.level = 1; player.xp = 0; player.turns = 0; player.regenTicks = 0;
         player.hasTorch = false;
         player.weaponId = RUSTY_SWORD; player.bowId = SHORT_BOW; player.armorId = NO_ITEM;
         player.refreshSpeed();

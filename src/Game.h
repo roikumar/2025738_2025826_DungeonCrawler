@@ -11,33 +11,39 @@
 //   MENU --Enter--> DIFFICULTY --Enter--> PLAYING <--> PAUSED
 //     |                                      |  ^
 //     |                                      v  |
-//     +--Enter--> QUIT                       GAME_OVER           PLAYING <--> INVENTORY
+//     +--Enter--> LEADERBOARD <-- NAME_ENTRY <-- GAME_OVER      PLAYING <--> INVENTORY
 //
 // DSA used here: the inventory merge sort through inv.sortBy()
+// and the leaderboard (AVL tree) through board.qualifies/add/save.
 // ============================================================================
 #include <string>
 #include <random>
 #include "systems/Actions.h"
+#include "systems/Leaderboard.h"
 
-enum GameState { MENU, DIFFICULTY, PLAYING, PAUSED, INVENTORY, GAME_OVER, QUIT };
+enum GameState { MENU, DIFFICULTY, PLAYING, PAUSED, INVENTORY, GAME_OVER, NAME_ENTRY, LEADERBOARD, QUIT };
 
 // Keys the game understands. The front ends map real keyboard keys to these.
 enum Key { K_NONE, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ESC, K_INTERACT,
            K_DEBUG, K_ENTER,
            K_SHOOT, K_INVENTORY, K_UNDO, K_HELP, K_SORT_NAME, K_SORT_VALUE, K_SORT_TYPE,
+           K_BACKSPACE, K_WAIT, K_DROP,
 };
 
 class Game {
 public:
     GameState state = MENU;
     World world;
+    Leaderboard board;
+    std::string scoreFile, nameBuffer;       // nameBuffer = the name being typed
     int cursor = 0;                          // highlighted menu entry / inventory slot
     bool aiming = false, showHelp = false;
     static const int INV_COLUMNS = 5;        // the inventory screen is a grid
     bool debug = false;
     unsigned fixedSeed = 0;                  // 0 = random seed each run
 
-    explicit Game(const std::string& = "scores.txt") {}
+    // Loads the saved scores when the program starts.
+    explicit Game(const std::string& file = "scores.txt") : scoreFile(file) { board.load(scoreFile); }
 
     // Begin a new run.
     void start(Difficulty d) {
@@ -48,19 +54,25 @@ public:
         state = PLAYING;
     }
 
-    void text(char) {}                       // no text input yet
+    // Typed characters, only used on the name-entry screen.
+    // '|' is rejected because it is the separator in the scores file.
+    void text(char c) {
+        if (state == NAME_ENTRY && c >= 32 && c < 127 && c != '|' && (int)nameBuffer.size() < Leaderboard::MAX_NAME)
+            nameBuffer += c;
+    }
 
     // The one entry point for input: what a key does depends on the current state.
     void press(Key k) {
         if (k == K_DEBUG) { debug = !debug; return; }
-        if (k == K_HELP) { showHelp = !showHelp; return; }
+        if (k == K_HELP && state != NAME_ENTRY) { showHelp = !showHelp; return; }   // H is a letter in a name
         if (showHelp) { if (k != K_NONE) showHelp = false; return; }       // any key closes help
         switch (state) {
         case MENU:
-            if (move(k, 2)) break;                       // Up/Down moves the cursor over 2 entries
+            if (move(k, 3)) break;                       // Up/Down moves the cursor over 3 entries
             if (k == K_ENTER) {
                 if (cursor == 0) { state = DIFFICULTY; cursor = 1; }   // start with "Normal" highlighted
-                else state = QUIT;                       // (the leaderboard comes in a later version)
+                else if (cursor == 1) state = LEADERBOARD;
+                else state = QUIT;
             } else if (k == K_ESC) state = QUIT;
             break;
         case DIFFICULTY:
@@ -81,7 +93,19 @@ public:
         case INVENTORY: inventory(k); break;
         case GAME_OVER:
             if (k != K_ENTER) break;
-            toMenu();
+            if (board.qualifies(world.score())) { state = NAME_ENTRY; nameBuffer.clear(); }
+            else state = LEADERBOARD;
+            break;
+        case NAME_ENTRY:
+            if (k == K_BACKSPACE && !nameBuffer.empty()) nameBuffer.pop_back();
+            else if (k == K_ENTER) {
+                board.add(nameBuffer, world.score(), difficultyName(world.difficulty), world.floor);
+                board.save(scoreFile);
+                state = LEADERBOARD;
+            }
+            break;
+        case LEADERBOARD:
+            if (k == K_ENTER || k == K_ESC) toMenu();
             break;
         case QUIT: break;
         }
@@ -123,6 +147,7 @@ private:
             Actions::descend(world);
             if (world.floor != before) Actions::beginFloor(world);   // arrived on a new floor
         } else if (k == K_UNDO) Actions::undoMove(world);
+        else if (k == K_WAIT) used = Actions::wait(world);
         if (used) Actions::endTurn(world);   // enemies act only after an action that used the turn
         if (world.over()) state = GAME_OVER;
     }
@@ -148,6 +173,11 @@ private:
         else if (k == K_SORT_NAME) inv.sortBy(BY_NAME);     // merge sort on the linked list
         else if (k == K_SORT_VALUE) inv.sortBy(BY_VALUE);
         else if (k == K_SORT_TYPE) inv.sortBy(BY_TYPE);
+        else if (k == K_DROP && Actions::dropSlot(world, cursor)) {
+            state = PLAYING;
+            Actions::endTurn(world);                        // dropping an item takes a turn
+            if (world.over()) state = GAME_OVER;
+        }
         else if (k == K_ENTER && Actions::useSlot(world, cursor)) {
             state = PLAYING;
             Actions::endTurn(world);                        // using an item takes a turn

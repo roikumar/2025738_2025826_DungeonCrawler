@@ -4,6 +4,7 @@
 //
 // Part 1 (namespace Combat): damage and hits
 // (also: giving items, chests, loot and the bow)
+// (also: experience and levels)
 // Part 2 (Enemy:: functions): what an enemy does on its turn, as a finite state machine.
 //
 // DSA used here:
@@ -20,6 +21,7 @@ namespace Combat {
 
 const int BOW_RANGE = 6;                   // how far the player's arrows fly
 const int ARCHER_RANGE = 5;                // how far a skeleton archer can shoot
+const int ARROW_RECOVERY_PERCENT = 40;     // chance that a shot arrow can be picked up again
 
 // Damage formula: attack (+ weapon) minus defense (+ armor), but never less than 1,
 // so a fight can always be won.
@@ -89,6 +91,20 @@ inline void victory(World& w) {
     w.log.add("You conquered the dungeon! +100 coins.", LOG_SPECIAL);
 }
 
+// Experience: every level costs a little more; each one gives HP, and every third gives attack.
+inline void gainXp(World& w, int amount) {
+    Player& p = w.player;
+    p.xp += amount;
+    while (p.xp >= Player::xpFor(p.level)) {       // "while" because one big kill can give several levels
+        p.xp -= Player::xpFor(p.level);
+        p.level++;
+        p.maxHp += 4;
+        p.hp = std::min(p.maxHp, p.hp + 4 + p.maxHp / 5);
+        if (p.level % 3 == 0) p.attack++;
+        w.log.add("Level up! You are now level " + std::to_string(p.level) + ".", LOG_SPECIAL);
+    }
+}
+
 
 // The player hits an enemy (with a sword, or with an arrow when ranged is true).
 inline void playerHits(World& w, Enemy& e, int weaponBonus, bool ranged) {
@@ -103,6 +119,7 @@ inline void playerHits(World& w, Enemy& e, int weaponBonus, bool ranged) {
     w.player.kills++;
     w.player.coins += 2 + w.floor;                 // kill reward
     w.log.add(std::string("The ") + e.name() + " dies.", LOG_GOOD);
+    gainXp(w, enemyStats(e.type).xp + w.floor);
     dropLoot(w, e);
     if (e.type == BOSS) victory(w);
 }
@@ -158,6 +175,7 @@ inline bool clearShotAtPlayer(const World& w, Position from, int range) {
 //   CHASE  - follows the BFS shortest path. Close enough to attack -> ATTACK.
 //            Has not seen the player for 8 turns -> IDLE.
 //   ATTACK - hits the player. If the player moves away -> CHASE.
+//            (Archers shoot every other turn: one turn to shoot, one to reload.)
 //   FLEE   - a goblin with under 25% HP runs away; if cornered it fights back.
 // ============================================================================
 
@@ -221,6 +239,10 @@ inline void Enemy::takeTurn(World& w) {
         }
         break;
     case ATTACK:
+        if (type == ARCHER && dist > 1) {          // ranged shot: one turn to shoot, one to reload
+            if (reload > 0) { reload--; break; }
+            reload = 1;
+        }
         Combat::enemyHits(w, *this);
         break;
     case FLEE:

@@ -54,7 +54,7 @@ inline void shuffleIndices(std::vector<int>& v, std::mt19937& rng) {   // Fisher
 // Pick an enemy type with percentages (out of 100): orcs from floor 3 on, archers, otherwise goblins.
 inline EnemyType randomEnemy(int floor, std::mt19937& rng) {
     int r = randInt(rng, 100);
-    int orc = 8 + 3 * floor, archer = 25 + floor;
+    int orc = floor < 3 ? 0 : 8 + 3 * floor, archer = 25 + floor;   // no orcs on the first two floors
     return r < orc ? ORC : r < orc + archer ? ARCHER : GOBLIN;
 }
 

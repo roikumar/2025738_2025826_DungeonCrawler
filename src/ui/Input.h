@@ -31,14 +31,17 @@ inline Key translateKey(const sf::Event::KeyPressed& k) {
     // menus and text entry
     case sf::Keyboard::Key::Escape:    return K_ESC;
     case sf::Keyboard::Key::Enter:     return K_ENTER;
+    case sf::Keyboard::Key::Backspace: return K_BACKSPACE;
     // actions while playing
     case sf::Keyboard::Key::F:     return K_SHOOT;
     case sf::Keyboard::Key::I:     return K_INVENTORY;
     case sf::Keyboard::Key::E:     return K_INTERACT;
     case sf::Keyboard::Key::Period: return k.shift ? K_INTERACT : K_NONE;   // Shift + '.' is '>' on a US keyboard
     case sf::Keyboard::Key::U:     return K_UNDO;
+    case sf::Keyboard::Key::Space: return K_WAIT;
     case sf::Keyboard::Key::F1:    return K_DEBUG;
     case sf::Keyboard::Key::H:     return K_HELP;
+    case sf::Keyboard::Key::X:     return K_DROP;
     // inventory sorting
     case sf::Keyboard::Key::Num1:  return K_SORT_NAME;
     case sf::Keyboard::Key::Num2:  return K_SORT_VALUE;

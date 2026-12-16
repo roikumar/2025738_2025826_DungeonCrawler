@@ -8,6 +8,7 @@
 //
 // The window version draws these lines with sf::Text. The console version prints them directly.
 // DSA: walks the linked list of floor items in glyphAt and the inventory list in screenLines.
+//      The leaderboard screen reads the AVL tree through board.top().
 // ============================================================================
 
 // Text lines for every screen that is not the dungeon itself (menu, pause, inventory, ...).
@@ -20,7 +21,7 @@ inline std::vector<std::string> screenLines(const Game& g) {
     switch (g.state) {
     case MENU:
         v = { "DUNGEON CRAWLER", "" };
-        option(0, "New Game"); option(1, "Quit");
+        option(0, "New Game"); option(1, "Leaderboard"); option(2, "Quit");
         break;
     case DIFFICULTY:
         v = { "CHOOSE DIFFICULTY", "" };
@@ -34,7 +35,7 @@ inline std::vector<std::string> screenLines(const Game& g) {
         const Player& p = w.player;
         auto name = [](int id) { const ItemInfo* i = items().find(id); return i ? i->name : std::string("none"); };
         v = {
-              "INVENTORY  (Enter use/equip, 1 name, 2 value, 3 type, I close)",
+              "INVENTORY  (Enter use/equip, X drop, 1 name, 2 value, 3 type, I close)",
               "Weapon: " + name(p.weaponId) + "   Bow: " + name(p.bowId) + "   Armor: " + name(p.armorId), "" };
         if (p.inv.slots() == 0) v.push_back("  (empty)");
         for (int i = 0; i < p.inv.slots(); i++) {
@@ -47,9 +48,21 @@ inline std::vector<std::string> screenLines(const Game& g) {
     }
     case GAME_OVER:
         v = { w.won ? "VICTORY!" : "GAME OVER", "",
-              "Floor " + std::to_string(w.floor) + "   Coins " + std::to_string(w.player.coins) + "   Kills " + std::to_string(w.player.kills),
+              "Floor " + std::to_string(w.floor) + "   Level " + std::to_string(w.player.level) + "   Coins " + std::to_string(w.player.coins) + "   Kills " + std::to_string(w.player.kills),
               "Final score: " + std::to_string(w.score()), "", "Press Enter" };
         break;
+    case NAME_ENTRY:
+        v = { "NEW HIGH SCORE: " + std::to_string(w.score()), "", "Your name: " + g.nameBuffer + "_", "", "Press Enter" };
+        break;
+    case LEADERBOARD: {
+        v = { "TOP 10", "" };
+        int rank = 1;
+        for (const ScoreEntry& e : g.board.top())
+            v.push_back(std::to_string(rank++) + ". " + e.name + "   " + std::to_string(e.score) + "   " + e.difficulty + "   floor " + std::to_string(e.floor));
+        if (rank == 1) v.push_back("No scores yet.");
+        v.push_back(""); v.push_back("Press Enter");
+        break;
+    }
     default: break;
     }
     return v;
@@ -60,6 +73,7 @@ inline std::vector<std::string> screenLines(const Game& g) {
 inline std::string hudLine(const World& w) {
     const ItemInfo* weapon = items().find(w.player.weaponId);
     return "HP " + std::to_string(w.player.hp) + "/" + std::to_string(w.player.maxHp)
+         + "  Lv " + std::to_string(w.player.level)
          + "  Floor " + std::to_string(w.floor) + "/" + std::to_string(FINAL_FLOOR)
          + "  Coins " + std::to_string(w.player.coins) + "  Score " + std::to_string(w.score())
          + "  Arrows " + std::to_string(w.player.inv.count(ARROWS))
@@ -103,9 +117,10 @@ inline std::vector<std::string> helpLines() {
     return { "CONTROLS", "",
              "Arrows / WASD   move, bump to attack or open chests",
              "F + direction   shoot an arrow (6 tiles, needs a bow)",
-             "I               inventory (Enter use/equip, 1 2 3 sort)",
+             "I               inventory (Enter use/equip, X drop, 1 2 3 sort)",
              "E or >          take the stairs",
              "U               undo your last step (no enemy in view)",
+             "Space           wait one turn (also picks up items under you)",
              "F1              debug view (BFS tiles, turn heap)",
              "F12             screenshot",
              "Esc             pause", "",

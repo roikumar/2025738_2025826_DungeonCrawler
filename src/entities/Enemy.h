@@ -20,16 +20,16 @@ struct World;      // forward declaration: the full type is only needed in Comba
 // Base stats of one enemy type, before floor and difficulty scaling.
 // glyph is the letter used by the console version; sight is how many tiles away
 // (Manhattan distance) the enemy notices the player; xp is the reward for killing it.
-struct EnemyStats { const char* name; char glyph; int hp, attack, defense, speed, sight; };
+struct EnemyStats { const char* name; char glyph; int hp, attack, defense, speed, sight, xp; };
 
 // Returns the stats table row for a type. The rows must stay in the same order as EnemyType,
 // because the enum value is used as the array index. The table is static, so it is built once.
 inline const EnemyStats& enemyStats(EnemyType t) {
     static const EnemyStats s[4] = {
-        { "Goblin",          'g',  12,  4, 0, 14, 8 },
-        { "Skeleton Archer", 's',  18,  5, 1, 10, 9 },
-        { "Orc",             'O',  40,  9, 3,  6, 6 },
-        { "Dungeon Lord",    'B', 100, 11, 3,  8, 9 },
+        { "Goblin",          'g',  12,  4, 0, 14, 8,   6 },
+        { "Skeleton Archer", 's',  18,  5, 1, 10, 9,   9 },
+        { "Orc",             'O',  40,  9, 3,  6, 6,  16 },
+        { "Dungeon Lord",    'B',  70, 10, 3,  8, 9, 100 },
     };
     return s[t];
 }
@@ -40,6 +40,7 @@ struct Enemy : Entity {
     EnemyState state = IDLE;     // current state of the state machine
     int sightRange;              // tiles; copied from the stats table
     int turnsUnseen = 0;         // turns since it last saw the player; a chasing enemy gives up after 8
+    int reload = 0;              // archers need a turn to nock the next arrow
 
     // Builds an enemy from the stats table. Each floor makes it 10% stronger, and the
     // difficulty multipliers (enemyHp, enemyDamage, enemySpeed) are applied on top.
