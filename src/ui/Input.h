@@ -29,8 +29,8 @@ inline Key translateKey(const sf::Event::KeyPressed& k) {
     case sf::Keyboard::Key::Left:  case sf::Keyboard::Key::A: return K_LEFT;
     case sf::Keyboard::Key::Right: case sf::Keyboard::Key::D: return K_RIGHT;
     // menus and text entry
-    case sf::Keyboard::Key::Escape:    return K_ESC;
     case sf::Keyboard::Key::Enter:     return K_ENTER;
+    case sf::Keyboard::Key::Escape:    return K_ESC;
     case sf::Keyboard::Key::Backspace: return K_BACKSPACE;
     // actions while playing
     case sf::Keyboard::Key::F:     return K_SHOOT;

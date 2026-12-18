@@ -2,13 +2,13 @@
 // ============================================================================
 // Actions.h - Module M6: what the player can DO
 //
-// One function per player action (move, descend, ...). Each returns true if the
-// action used up the player's turn. The caller (Game.h) then calls endTurn(),
-// which lets every enemy act.
+// One function per player action (move, shoot, descend, use an item, ...).
+// Each function returns true if the action used up the player's turn. The
+// caller (Game.h) then calls endTurn(), which lets every enemy act.
 //
 // DSA used here:
-//   Min-heap (TurnManager) - endTurn() asks the heap who acts next
 //   Stack (UndoHistory)  - move() pushes a snapshot, undoMove() pops it
+//   Min-heap (TurnManager) - endTurn() asks the heap who acts next
 //   LinkedList           - pickUp() walks and edits the list of floor items
 // ============================================================================
 #include <string>
@@ -31,9 +31,7 @@ inline void pickUp(World& w) {
     if (took) w.undo.clear();                      // undo must not lose pickups
 }
 
-// Move one tile. Bumping into an enemy attacks it
-// and bumping into a chest opens it.
-// (The tile you bump into is not entered.)
+// Move one tile, OR attack an enemy there, OR open a chest there.
 // Returns false (no turn used) only when the way is blocked by a wall.
 inline bool move(World& w, int dx, int dy) {
     Position p{ w.player.pos.x + dx, w.player.pos.y + dy };
@@ -60,6 +58,7 @@ inline bool shoot(World& w, int dx, int dy) {
     if (!e) { w.log.add("No target in range that way."); return false; }
     w.player.inv.remove(ARROWS, 1);
     w.undo.clear();
+    w.emit(FX_SHOT, w.player.pos, e->pos);
     Position where = e->pos;
     Combat::playerHits(w, *e, Player::bonusOf(w.player.bowId), true);
     if (randInt(w.rng, 100) < Combat::ARROW_RECOVERY_PERCENT)      // sometimes the arrow survives
@@ -93,6 +92,7 @@ inline bool useSlot(World& w, int slot) {
         w.player.hp = std::min(w.player.maxHp, w.player.hp + heal);
         w.player.inv.remove(id, 1);
         w.log.add(std::string(id == POTION ? "You drink a " : "You eat ") + info->name + " (+" + std::to_string(w.player.hp - before) + " HP).", LOG_GOOD);
+        w.emit(FX_HEAL, w.player.pos, w.player.pos, w.player.hp - before);
     } else if (info->type == MELEE || info->type == ARMOR || info->type == RANGED) {   // equipment
         // "equipped" is a reference to the right slot (weapon, armor or bow), so one
         // piece of code handles all three.
@@ -104,6 +104,7 @@ inline bool useSlot(World& w, int slot) {
         if (old != NO_ITEM) w.player.inv.add(old, 1);     // swap with the old one
         w.player.refreshSpeed();                          // heavy armor makes the player slower
         w.log.add("You equip " + info->name + ".", LOG_GOOD);
+        w.emit(FX_EQUIP, w.player.pos, w.player.pos, 0, id);
     } else {
         w.log.add("Press F and a direction to shoot arrows.");
         return false;

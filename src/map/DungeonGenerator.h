@@ -1,7 +1,6 @@
 #pragma once
 // DungeonGenerator.h: builds one complete floor: the map, the rooms and what is in them
-// (start, stairs, enemies and, from version 4, chests and loose items). The result is a DungeonPlan
-// that World.h turns into a live floor.
+// (start, stairs, chests, enemies, loose items). The result is a DungeonPlan that World.h turns into a live floor.
 // Everything random comes from one std::mt19937 seeded by the caller, so the same seed always gives
 // the same floor. For that reason the ORDER of the random calls below must not change.
 // DSA: BSP tree (BSPTree.h) splits the map into rooms; tryGenerate is the main user.
@@ -78,13 +77,11 @@ inline bool freeTile(const DungeonPlan& p, const Room& r, int minDist, std::mt19
     return false;
 }
 
-
 // One attempt at making a floor. Returns false if the result is not usable (caller then tries again).
 inline bool tryGenerate(DungeonPlan& p, FloorSpec spec, int floor, float countFactor, std::mt19937& rng) {
     // Start from a blank plan (the same plan object is reused across attempts).
     p.grid.reset(spec.w, spec.h);
-    p.rooms.clear(); p.spawns.clear();
-    p.chests.clear(); p.loose.clear();
+    p.rooms.clear(); p.chests.clear(); p.loose.clear(); p.spawns.clear();
 
     // Steps 1-2: split, then rooms and corridors
     BSPNode root(0, 0, spec.w, spec.h);                   // the root owns the whole map

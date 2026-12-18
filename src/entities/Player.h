@@ -1,9 +1,9 @@
 #pragma once
-// Player.h: everything that belongs to the player character on top of the stats it
-// gets from Entity. World owns the single Player object.
+// Player.h: everything that belongs to the player character: stats from Entity, the
+// inventory, equipped items, experience and a few counters used for score and healing.
 //
 // DSA: the pack is a linked list (Inventory, see items/Inventory.h). Item stats are
-// looked up in the item BST through items().
+// looked up in the item BST through items(). World owns the single Player object.
 #include "Entity.h"
 #include "../items/Inventory.h"
 

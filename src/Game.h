@@ -2,9 +2,11 @@
 // ============================================================================
 // Game.h - Module M1: the game state machine
 //
-// The Game class decides WHAT HAPPENS when a key is pressed in each screen.
-// It contains no drawing code and no SFML. The window version (main.cpp)
-// translates its keyboard input into a Key value and calls Game::press().
+// The Game class decides WHAT HAPPENS when a key is pressed in each screen
+// (menu, difficulty choice, playing, pause, inventory, game over, name entry,
+// leaderboard). It contains no drawing code and no SFML. The window version
+// (main.cpp) and the console version (console_main.cpp) both translate their
+// own keyboard input into a Key value and call Game::press().
 //
 // State diagram:
 //
@@ -13,22 +15,19 @@
 //     |                                      v  |
 //     +--Enter--> LEADERBOARD <-- NAME_ENTRY <-- GAME_OVER      PLAYING <--> INVENTORY
 //
-// DSA used here: the inventory merge sort through inv.sortBy()
-// and the leaderboard (AVL tree) through board.qualifies/add/save.
+// DSA used here: the leaderboard (AVL tree) through board.qualifies/add/save,
+// and the inventory merge sort through inv.sortBy().
 // ============================================================================
 #include <string>
-#include <random>
 #include "systems/Actions.h"
 #include "systems/Leaderboard.h"
 
 enum GameState { MENU, DIFFICULTY, PLAYING, PAUSED, INVENTORY, GAME_OVER, NAME_ENTRY, LEADERBOARD, QUIT };
 
 // Keys the game understands. The front ends map real keyboard keys to these.
-enum Key { K_NONE, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ESC, K_INTERACT,
-           K_DEBUG, K_ENTER,
-           K_SHOOT, K_INVENTORY, K_UNDO, K_HELP, K_SORT_NAME, K_SORT_VALUE, K_SORT_TYPE,
-           K_BACKSPACE, K_WAIT, K_DROP,
-};
+enum Key { K_NONE, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ENTER, K_ESC, K_BACKSPACE,
+           K_SHOOT, K_INVENTORY, K_INTERACT, K_UNDO, K_WAIT, K_DEBUG, K_HELP,
+           K_SORT_NAME, K_SORT_VALUE, K_SORT_TYPE, K_DROP };
 
 class Game {
 public:
@@ -37,15 +36,14 @@ public:
     Leaderboard board;
     std::string scoreFile, nameBuffer;       // nameBuffer = the name being typed
     int cursor = 0;                          // highlighted menu entry / inventory slot
-    bool aiming = false, showHelp = false;
+    bool aiming = false, debug = false, showHelp = false;
     static const int INV_COLUMNS = 5;        // the inventory screen is a grid
-    bool debug = false;
     unsigned fixedSeed = 0;                  // 0 = random seed each run
 
     // Loads the saved scores when the program starts.
     explicit Game(const std::string& file = "scores.txt") : scoreFile(file) { board.load(scoreFile); }
 
-    // Begin a new run.
+    // Begin a new run with the chosen difficulty.
     void start(Difficulty d) {
         unsigned seed = fixedSeed ? fixedSeed : std::random_device{}();
         world.newRun(d, seed);

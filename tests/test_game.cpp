@@ -141,10 +141,19 @@ int main() {
         orc->hp = orc->maxHp = 1000000;
         w.player.inv.add(ARROWS, 200);
         w.floorItems.clear();
+        int before = w.fxSerial;
         // each arrow has a 40% chance to land on the floor, so about 40 of 100 should be recoverable
         for (int i = 0; i < 100; i++) CHECK(Actions::shoot(w, 1, 0));
         int found = w.floorItems.size();
         CHECK(found >= 20 && found <= 60);
+        // the effect events for the front end: shot and hit events exist, and serial numbers only go up
+        bool shot = false, hit = false, ordered = true;
+        int last = 0;
+        for (const Fx& f : w.fx) {
+            shot = shot || f.type == FX_SHOT; hit = hit || (f.type == FX_ENEMY_HIT && f.value >= 1);
+            ordered = ordered && f.serial > last; last = f.serial;
+        }
+        CHECK(shot && hit && ordered && w.fxSerial > before);
         EventLog log; log.add("x", LOG_BAD); log.add("y");    // the log remembers each message's kind; the default is INFO
         CHECK(log.kindAt(0) == LOG_BAD && log.kindAt(1) == LOG_INFO);
     }

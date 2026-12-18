@@ -2,14 +2,12 @@
 // ============================================================================
 // Combat.h - Modules M4 (enemy behaviour), M6 (combat) and M8 (loot drops)
 //
-// Part 1 (namespace Combat): damage and hits
-// (also: giving items, chests, loot and the bow)
-// (also: experience and levels)
+// Part 1 (namespace Combat): damage, giving items, chests, XP, melee and ranged hits.
 // Part 2 (Enemy:: functions): what an enemy does on its turn, as a finite state machine.
 //
 // DSA used here:
 //   BFS (bfsSearch in ai/Pathfinding.h) - a chasing enemy finds the shortest path to the player
-//   LinkedList                          - chests and floor items are searched and edited
+//   LinkedList                          - enemies, chests and floor items are searched and edited
 //   Item database (BST)                 - items().find() in give()
 // ============================================================================
 #include <algorithm>
@@ -36,16 +34,19 @@ inline int give(World& w, ItemStack s) {
     if (s.itemId == COINS) {
         w.player.coins += s.qty;
         w.log.add("You found " + std::to_string(s.qty) + " coins.", LOG_LOOT);
+        w.emit(FX_PICKUP, w.player.pos, w.player.pos, s.qty, COINS);
         return 0;
     }
     if (s.itemId == TORCH) {
         w.player.hasTorch = true;                      // a torch is used immediately: bigger sight radius
         w.log.add("You light a Torch. You can see farther.", LOG_LOOT);
+        w.emit(FX_PICKUP, w.player.pos, w.player.pos, 1, TORCH);
         return 0;
     }
     int left = w.player.inv.add(s.itemId, s.qty);      // left = how many did NOT fit
     if (left < s.qty) {
         w.log.add("You got " + info->name + (s.qty - left > 1 ? " x" + std::to_string(s.qty - left) : "") + ".", LOG_LOOT);
+        w.emit(FX_PICKUP, w.player.pos, w.player.pos, s.qty - left, s.itemId);
     }
     if (left > 0) w.log.add("Inventory full: " + info->name + " stays on the floor.", LOG_BAD);
     return left;
@@ -56,6 +57,7 @@ inline void openChest(World& w, Chest& c) {
     if (c.opened) return;
     c.opened = true;
     w.log.add("You open a chest.", LOG_LOOT);
+    w.emit(FX_CHEST, c.pos);
     LootEntry table[LOOT_KINDS];
     buildLootTable(table, w.floor, w.difficulty);      // weights depend on floor and difficulty
     int rolls = 1 + randInt(w.rng, 3);
@@ -83,7 +85,6 @@ inline void dropLoot(World& w, const Enemy& e) {
     w.floorItems.pushBack({ e.pos, lootToItem(rollLoot(table, LOOT_KINDS, w.rng), w.floor, w.rng) });
 }
 
-
 // Killing the floor-8 boss (or taking the last stairs) wins the game.
 inline void victory(World& w) {
     w.won = true;
@@ -102,9 +103,9 @@ inline void gainXp(World& w, int amount) {
         p.hp = std::min(p.maxHp, p.hp + 4 + p.maxHp / 5);
         if (p.level % 3 == 0) p.attack++;
         w.log.add("Level up! You are now level " + std::to_string(p.level) + ".", LOG_SPECIAL);
+        w.emit(FX_LEVEL_UP, p.pos, p.pos, p.level);
     }
 }
-
 
 // The player hits an enemy (with a sword, or with an arrow when ranged is true).
 inline void playerHits(World& w, Enemy& e, int weaponBonus, bool ranged) {
@@ -112,6 +113,7 @@ inline void playerHits(World& w, Enemy& e, int weaponBonus, bool ranged) {
     int d = damage(w.player.attack, weaponBonus, e.defense, 0);
     e.hp -= d;
     w.log.add(std::string("You ") + (ranged ? "shoot" : "hit") + " the " + e.name() + " for " + std::to_string(d) + ".", LOG_GOOD);
+    w.emit(FX_ENEMY_HIT, e.pos, w.player.pos, d, ranged ? 1 : 0, e.id, 0);
     if (e.hp > 0) { if (e.state == IDLE) e.state = CHASE; return; }   // survived: a hit wakes an idle enemy
     // The enemy died. It is only marked dead here; World::removeDead() deletes it
     // at the end of the turn (after taking it out of the turn heap).
@@ -119,6 +121,7 @@ inline void playerHits(World& w, Enemy& e, int weaponBonus, bool ranged) {
     w.player.kills++;
     w.player.coins += 2 + w.floor;                 // kill reward
     w.log.add(std::string("The ") + e.name() + " dies.", LOG_GOOD);
+    w.emit(FX_DEATH, e.pos, e.pos, 0, e.type, e.id);
     gainXp(w, enemyStats(e.type).xp + w.floor);
     dropLoot(w, e);
     if (e.type == BOSS) victory(w);
@@ -130,6 +133,8 @@ inline void enemyHits(World& w, Enemy& e) {
     bool ranged = manhattan(e.pos, w.player.pos) > 1;
     w.player.hp -= d;
     w.log.add(std::string("The ") + e.name() + (ranged ? " shoots you for " : " hits you for ") + std::to_string(d) + ".", LOG_BAD);
+    if (ranged) w.emit(FX_ENEMY_SHOT, e.pos, w.player.pos, d, 0, 0, e.id);
+    w.emit(FX_PLAYER_HIT, w.player.pos, e.pos, d, ranged ? 1 : 0, 0, e.id);
     if (w.player.hp <= 0) {
         w.player.hp = 0;
         w.player.alive = false;
@@ -148,7 +153,6 @@ inline Enemy* firstTargetInLine(const World& w, Position from, int dx, int dy, i
     }
     return nullptr;
 }
-
 
 // True if `from` shares a row or column with the player and nothing is in between.
 // (An archer can only shoot in straight lines, like the player.)
@@ -227,7 +231,7 @@ inline void Enemy::takeTurn(World& w) {
 
     switch (state) {
     case IDLE:
-        if (sees) { state = CHASE; }
+        if (sees) { state = CHASE; w.emit(FX_ALERT, pos, pos, 0, 0, id); }
         else wanderOneStep(w);
         break;
     case CHASE:

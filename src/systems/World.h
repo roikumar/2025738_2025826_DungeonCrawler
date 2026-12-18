@@ -2,18 +2,19 @@
 // ============================================================================
 // World.h - everything about the current run in one place
 //
-// The World owns the map, the player and everything that exists on the current
-// floor. All the game rules (Actions.h, Combat.h) work on a World object. There
-// is NO SFML in here, so the same World does not depend on any window code.
+// The World owns the map, the player, the enemies, the chests and items on the
+// floor, the turn scheduler, the message log and the undo history. All the
+// game rules (Actions.h, Combat.h) work on a World object. There is NO SFML in
+// here, so the same World runs in the console version and in the tests.
 //
 // DSA used here:
-//   updateFog (BFS with queue)  - refreshFog(), see map/FogOfWar.h
-//   generateDungeon (BSP tree)  - generateFloor(), see map/DungeonGenerator.h
-//   LinkedList<Enemy*>          - the enemies on the current floor (enemyAt, ...)
+//   LinkedList<Enemy*>, LinkedList<Chest>, LinkedList<FloorItem>
+//        - the things that exist on the current floor (enemyAt, chestAt, ...)
 //   TurnManager (min-heap)      - turns: who acts next
 //   EventLog (queue)            - the last 8 messages
-//   LinkedList<Chest>, LinkedList<FloorItem> - chests and loose items (chestAt, ...)
 //   UndoHistory (stack)         - undo of the last steps
+//   updateFog (BFS with queue)  - refreshFog(), see map/FogOfWar.h
+//   generateDungeon (BSP tree)  - generateFloor(), see map/DungeonGenerator.h
 // ============================================================================
 #include <random>
 #include <string>
@@ -23,6 +24,7 @@
 #include "../entities/Player.h"
 #include "../items/LootTable.h"
 #include "EventLog.h"
+#include "Fx.h"
 #include "TurnManager.h"
 #include "Undo.h"
 
@@ -42,6 +44,8 @@ struct World {
     bool won = false;                  // set when the floor-8 boss dies
     int nextId = 1;                    // id given to the next enemy (the player is always 0)
     std::vector<Position> debugExplored;   // last BFS an enemy ran (shown in the debug view)
+    std::vector<Fx> fx;                    // recent events for the front end
+    int fxSerial = 0;
 
     ~World() { clearFloor(); }         // free the enemies when the world is destroyed
     const DifficultyConfig& cfg() const { return difficultyConfig(difficulty); }
@@ -54,6 +58,16 @@ struct World {
     }
     int sightRadius() const { return player.hasTorch ? 9 : 7; }
 
+    // Record "something happened" for the front end (see Fx.h). Only the newest
+    // 100 to 200 events are kept so the list cannot grow forever.
+    void emit(FxType t, Position pos, Position to = { 0, 0 }, int value = 0, int extra = 0,
+              int victim = -1, int attacker = -1) {
+        Fx f;
+        f.serial = ++fxSerial; f.type = t; f.pos = pos; f.to = to;
+        f.value = value; f.extra = extra; f.victim = victim; f.attacker = attacker;
+        fx.push_back(f);
+        if (fx.size() > 200) fx.erase(fx.begin(), fx.begin() + 100);
+    }
 
     // ---- Look-ups. Each one walks a linked list from head to tail: O(n) ----
     // (n is small: at most a few dozen enemies per floor, so this is fast enough.)
@@ -84,10 +98,8 @@ struct World {
     void clearFloor() {
         turns.reset();
         for (ListNode<Enemy*>* n = enemies.head; n; n = n->next) delete n->data;   // we own these pointers
-        enemies.clear();
-        debugExplored.clear();
-        chests.clear(); floorItems.clear();
-        undo.clear();
+        enemies.clear(); chests.clear(); floorItems.clear();
+        undo.clear(); debugExplored.clear();
     }
 
     // End-of-turn clean-up of dead enemies.
@@ -116,6 +128,7 @@ struct World {
         for (Position c : p.chests) chests.pushBack({ c, false });
         for (const FloorItem& f : p.loose) floorItems.pushBack(f);
         refreshFog();
+        emit(FX_NEW_FLOOR, player.pos, player.pos, floor);
     }
 
     // Start a fresh run: reset the player to the starting values and build floor 1.

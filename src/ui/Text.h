@@ -6,9 +6,10 @@
 // ============================================================================
 // Text.h - screen text shared by both front ends (no SFML in this file)
 //
-// The window version draws these lines with sf::Text. The console version prints them directly.
-// DSA: walks the linked list of floor items in glyphAt and the inventory list in screenLines.
-//      The leaderboard screen reads the AVL tree through board.top().
+// The console version prints these lines directly. The window version uses
+// some of them too (glyphAt is not needed there, but itemSummary and helpLines are).
+// DSA: walks the linked list of floor items in glyphAt; reads the AVL leaderboard
+//      (board.top()) and the inventory list in screenLines.
 // ============================================================================
 
 // Text lines for every screen that is not the dungeon itself (menu, pause, inventory, ...).
@@ -34,8 +35,7 @@ inline std::vector<std::string> screenLines(const Game& g) {
     case INVENTORY: {
         const Player& p = w.player;
         auto name = [](int id) { const ItemInfo* i = items().find(id); return i ? i->name : std::string("none"); };
-        v = {
-              "INVENTORY  (Enter use/equip, X drop, 1 name, 2 value, 3 type, I close)",
+        v = { "INVENTORY  (Enter use/equip, X drop, 1 name, 2 value, 3 type, I close)",
               "Weapon: " + name(p.weaponId) + "   Bow: " + name(p.bowId) + "   Armor: " + name(p.armorId), "" };
         if (p.inv.slots() == 0) v.push_back("  (empty)");
         for (int i = 0; i < p.inv.slots(); i++) {
@@ -69,7 +69,6 @@ inline std::vector<std::string> screenLines(const Game& g) {
 }
 
 // One status line: HP, level, floor, coins, score, arrows, weapon, difficulty.
-// One status line: HP, floor, coins, score and more as the game grows.
 inline std::string hudLine(const World& w) {
     const ItemInfo* weapon = items().find(w.player.weaponId);
     return "HP " + std::to_string(w.player.hp) + "/" + std::to_string(w.player.maxHp)
